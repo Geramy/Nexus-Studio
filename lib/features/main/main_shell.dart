@@ -371,7 +371,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       case MainView.agents:
         other = const AgentsHubView();
         break;
-      case MainView.aiProviders:
+      case MainView.hosting:
         other = const AiProvidersPage();
         break;
       case MainView.activity:
@@ -438,7 +438,7 @@ class _MainShellState extends ConsumerState<MainShell> {
             return const SizedBox.shrink();
         }
 
-      case MainView.aiProviders:
+      case MainView.hosting:
         final selected = ref.watch(selectedLemonadeServerProvider);
         if (selected != null) {
           return AdminConsoleWidget(server: selected);

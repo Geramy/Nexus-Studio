@@ -17,7 +17,7 @@ enum MainView {
   projectPlans,
   tasks,
   agents,
-  aiProviders,
+  hosting,
   activity,
   launch,
   code,

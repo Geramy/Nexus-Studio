@@ -28,7 +28,13 @@ const List<(MainView, IconData, IconData?, String)> _navDestinations = [
   ),
   (MainView.tasks, Icons.fact_check_outlined, Icons.fact_check, 'Tasks'),
   (MainView.agents, Icons.smart_toy_outlined, Icons.smart_toy, 'Agents'),
-  (MainView.aiProviders, Icons.dns_outlined, Icons.dns, 'AI Providers'),
+  (
+    MainView.launch,
+    Icons.rocket_launch_outlined,
+    Icons.rocket_launch,
+    'Launch',
+  ),
+  (MainView.hosting, Icons.cloud_outlined, Icons.cloud, 'Hosting'),
   (
     MainView.callFlow,
     Icons.account_tree_outlined,
@@ -36,12 +42,6 @@ const List<(MainView, IconData, IconData?, String)> _navDestinations = [
     'Call Flow',
   ),
   (MainView.code, Icons.code_rounded, null, 'Code & Git'),
-  (
-    MainView.launch,
-    Icons.rocket_launch_outlined,
-    Icons.rocket_launch,
-    'Launch',
-  ),
   (MainView.activity, Icons.history_rounded, null, 'Activity'),
   (
     MainView.account,
