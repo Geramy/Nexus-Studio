@@ -40,7 +40,7 @@ class AiProvidersPage extends ConsumerWidget {
             children: const [
               Flexible(
                 child: Text(
-                  'AI Providers',
+                  'AI Servers',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   overflow: TextOverflow.ellipsis,
                 ),

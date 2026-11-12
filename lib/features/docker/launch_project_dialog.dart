@@ -33,20 +33,24 @@ import 'platform_launch.dart';
 class LaunchProjectDialog extends ConsumerStatefulWidget {
   final int projectPk;
   final NexusDatabase db;
+  final bool initialNextify;
   const LaunchProjectDialog({
     super.key,
     required this.projectPk,
     required this.db,
+    this.initialNextify = false,
   });
 
   static Future<void> show(
     BuildContext context, {
     required int projectPk,
     required NexusDatabase db,
+    bool initialNextify = false,
   }) {
     return showDialog<void>(
       context: context,
-      builder: (_) => LaunchProjectDialog(projectPk: projectPk, db: db),
+      builder: (_) => LaunchProjectDialog(
+          projectPk: projectPk, db: db, initialNextify: initialNextify),
     );
   }
 
@@ -178,6 +182,10 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       if (hasWeb) targets.add(_Target.nextify);
       _targets = targets;
       _target = targets.first;
+      // "Host with Nextify" opens straight onto the Nextify target.
+      if (widget.initialNextify && _targets.contains(_Target.nextify)) {
+        _target = _Target.nextify;
+      }
 
       final ws = await ref.read(
         workspaceFsProvider(widget.projectPk).future,

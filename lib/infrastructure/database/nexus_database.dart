@@ -22,6 +22,7 @@ import '../models/database/tables/inference_server.dart';
 import '../models/database/tables/agent_persona.dart';
 import '../models/database/tables/skill.dart';
 import '../models/database/tables/deployment.dart';
+import '../models/database/tables/custom_server.dart';
 import '../models/database/tables/activity_log.dart';
 import '../models/database/tables/ci_run.dart';
 import '../models/database/tables/ci_job.dart';
@@ -72,6 +73,7 @@ class TaskCompletedEvent {
     Projects,
     Tasks,
     InferenceServers,
+    CustomServers,
     AgentPersonas,
     Skills,
     Deployments,
@@ -112,7 +114,7 @@ class NexusDatabase extends _$NexusDatabase {
       _taskCompletedController.stream;
 
   @override
-  int get schemaVersion => 34;
+  int get schemaVersion => 35;
 
   @override
   MigrationStrategy get migration {
@@ -268,6 +270,16 @@ class NexusDatabase extends _$NexusDatabase {
           }
 
           await addCol(() => m.addColumn(tasks, tasks.isEdit));
+        }
+        if (from < 35) {
+          // Custom deployment servers (the user's own boxes to deploy to).
+          // A brand-new table; guard the CREATE for the crash-between-DDL-and-
+          // version-commit case (a re-run would otherwise fail "already exists").
+          try {
+            await m.createTable(customServers);
+          } on Object catch (e) {
+            if (!'$e'.toLowerCase().contains('already exists')) rethrow;
+          }
         }
       },
     );
@@ -1830,6 +1842,33 @@ class NexusDatabase extends _$NexusDatabase {
     return (delete(
       inferenceServers,
     )..where((s) => s.server_pk.equals(serverPk))).go();
+  }
+
+  // ── Custom deployment servers ───────────────────────────────────
+  Future<List<CustomServer>> getCustomServersForClient(int clientPk) {
+    return (select(customServers)
+          ..where((s) => s.client_fk.equals(clientPk))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .get();
+  }
+
+  Stream<List<CustomServer>> watchCustomServersForClient(int clientPk) {
+    return (select(customServers)
+          ..where((s) => s.client_fk.equals(clientPk))
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .watch();
+  }
+
+  Future<int> createCustomServer(CustomServersCompanion entry) =>
+      into(customServers).insert(entry);
+
+  Future<bool> updateCustomServer(CustomServersCompanion entry) =>
+      update(customServers).replace(entry);
+
+  Future<int> deleteCustomServer(int serverPk) {
+    return (delete(customServers)
+          ..where((s) => s.server_pk.equals(serverPk)))
+        .go();
   }
 
   /// Upserts the managed Nexus Router (subscription) server for a client. The

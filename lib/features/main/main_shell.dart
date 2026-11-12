@@ -20,7 +20,7 @@ import 'package:nexus_projects_client/features/project_setup/setup_interview_pan
 import 'package:nexus_projects_client/features/agents/agents_hub_view.dart';
 import 'package:nexus_projects_client/features/agents/persona_bulk_select.dart';
 import 'package:nexus_projects_client/features/agents/bulk_edit_personas_panel.dart';
-import 'package:nexus_projects_client/features/ai_providers/ai_providers_page.dart';
+import 'package:nexus_projects_client/features/hosting/hosting_page.dart';
 import 'package:nexus_projects_client/features/ai_providers/providers/router_server_sync.dart';
 import 'package:nexus_projects_client/features/ai_providers/widgets/admin_console/admin_console_widget.dart';
 import 'package:nexus_projects_client/features/main/widgets/launch_center.dart';
@@ -372,7 +372,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         other = const AgentsHubView();
         break;
       case MainView.hosting:
-        other = const AiProvidersPage();
+        other = const HostingPage();
         break;
       case MainView.activity:
         other = const ActivityCenter();

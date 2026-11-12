@@ -6939,6 +6939,652 @@ class TasksCompanion extends UpdateCompanion<Task> {
   }
 }
 
+class $CustomServersTable extends CustomServers
+    with TableInfo<$CustomServersTable, CustomServer> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomServersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _server_pkMeta = const VerificationMeta(
+    'server_pk',
+  );
+  @override
+  late final GeneratedColumn<int> server_pk = GeneratedColumn<int>(
+    'server_pk',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _client_fkMeta = const VerificationMeta(
+    'client_fk',
+  );
+  @override
+  late final GeneratedColumn<int> client_fk = GeneratedColumn<int>(
+    'client_fk',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES clients (client_pk)',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 100,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _portMeta = const VerificationMeta('port');
+  @override
+  late final GeneratedColumn<int> port = GeneratedColumn<int>(
+    'port',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(22),
+  );
+  static const VerificationMeta _sshUserMeta = const VerificationMeta(
+    'sshUser',
+  );
+  @override
+  late final GeneratedColumn<String> sshUser = GeneratedColumn<String>(
+    'ssh_user',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('root'),
+  );
+  static const VerificationMeta _sshKeyPathMeta = const VerificationMeta(
+    'sshKeyPath',
+  );
+  @override
+  late final GeneratedColumn<String> sshKeyPath = GeneratedColumn<String>(
+    'ssh_key_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _metadataJsonMeta = const VerificationMeta(
+    'metadataJson',
+  );
+  @override
+  late final GeneratedColumn<String> metadataJson = GeneratedColumn<String>(
+    'metadata_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    server_pk,
+    client_fk,
+    name,
+    host,
+    port,
+    sshUser,
+    sshKeyPath,
+    notes,
+    metadataJson,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_servers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomServer> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_pk')) {
+      context.handle(
+        _server_pkMeta,
+        server_pk.isAcceptableOrUnknown(data['server_pk']!, _server_pkMeta),
+      );
+    }
+    if (data.containsKey('client_fk')) {
+      context.handle(
+        _client_fkMeta,
+        client_fk.isAcceptableOrUnknown(data['client_fk']!, _client_fkMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_client_fkMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('host')) {
+      context.handle(
+        _hostMeta,
+        host.isAcceptableOrUnknown(data['host']!, _hostMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_hostMeta);
+    }
+    if (data.containsKey('port')) {
+      context.handle(
+        _portMeta,
+        port.isAcceptableOrUnknown(data['port']!, _portMeta),
+      );
+    }
+    if (data.containsKey('ssh_user')) {
+      context.handle(
+        _sshUserMeta,
+        sshUser.isAcceptableOrUnknown(data['ssh_user']!, _sshUserMeta),
+      );
+    }
+    if (data.containsKey('ssh_key_path')) {
+      context.handle(
+        _sshKeyPathMeta,
+        sshKeyPath.isAcceptableOrUnknown(
+          data['ssh_key_path']!,
+          _sshKeyPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('metadata_json')) {
+      context.handle(
+        _metadataJsonMeta,
+        metadataJson.isAcceptableOrUnknown(
+          data['metadata_json']!,
+          _metadataJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {server_pk};
+  @override
+  CustomServer map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomServer(
+      server_pk: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_pk'],
+      )!,
+      client_fk: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}client_fk'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      host: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}host'],
+      )!,
+      port: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}port'],
+      )!,
+      sshUser: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ssh_user'],
+      )!,
+      sshKeyPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ssh_key_path'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      )!,
+      metadataJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomServersTable createAlias(String alias) {
+    return $CustomServersTable(attachedDatabase, alias);
+  }
+}
+
+class CustomServer extends DataClass implements Insertable<CustomServer> {
+  final int server_pk;
+  final int client_fk;
+  final String name;
+  final String host;
+  final int port;
+  final String sshUser;
+  final String sshKeyPath;
+  final String notes;
+  final String metadataJson;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const CustomServer({
+    required this.server_pk,
+    required this.client_fk,
+    required this.name,
+    required this.host,
+    required this.port,
+    required this.sshUser,
+    required this.sshKeyPath,
+    required this.notes,
+    required this.metadataJson,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_pk'] = Variable<int>(server_pk);
+    map['client_fk'] = Variable<int>(client_fk);
+    map['name'] = Variable<String>(name);
+    map['host'] = Variable<String>(host);
+    map['port'] = Variable<int>(port);
+    map['ssh_user'] = Variable<String>(sshUser);
+    map['ssh_key_path'] = Variable<String>(sshKeyPath);
+    map['notes'] = Variable<String>(notes);
+    map['metadata_json'] = Variable<String>(metadataJson);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CustomServersCompanion toCompanion(bool nullToAbsent) {
+    return CustomServersCompanion(
+      server_pk: Value(server_pk),
+      client_fk: Value(client_fk),
+      name: Value(name),
+      host: Value(host),
+      port: Value(port),
+      sshUser: Value(sshUser),
+      sshKeyPath: Value(sshKeyPath),
+      notes: Value(notes),
+      metadataJson: Value(metadataJson),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CustomServer.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomServer(
+      server_pk: serializer.fromJson<int>(json['server_pk']),
+      client_fk: serializer.fromJson<int>(json['client_fk']),
+      name: serializer.fromJson<String>(json['name']),
+      host: serializer.fromJson<String>(json['host']),
+      port: serializer.fromJson<int>(json['port']),
+      sshUser: serializer.fromJson<String>(json['sshUser']),
+      sshKeyPath: serializer.fromJson<String>(json['sshKeyPath']),
+      notes: serializer.fromJson<String>(json['notes']),
+      metadataJson: serializer.fromJson<String>(json['metadataJson']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'server_pk': serializer.toJson<int>(server_pk),
+      'client_fk': serializer.toJson<int>(client_fk),
+      'name': serializer.toJson<String>(name),
+      'host': serializer.toJson<String>(host),
+      'port': serializer.toJson<int>(port),
+      'sshUser': serializer.toJson<String>(sshUser),
+      'sshKeyPath': serializer.toJson<String>(sshKeyPath),
+      'notes': serializer.toJson<String>(notes),
+      'metadataJson': serializer.toJson<String>(metadataJson),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CustomServer copyWith({
+    int? server_pk,
+    int? client_fk,
+    String? name,
+    String? host,
+    int? port,
+    String? sshUser,
+    String? sshKeyPath,
+    String? notes,
+    String? metadataJson,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => CustomServer(
+    server_pk: server_pk ?? this.server_pk,
+    client_fk: client_fk ?? this.client_fk,
+    name: name ?? this.name,
+    host: host ?? this.host,
+    port: port ?? this.port,
+    sshUser: sshUser ?? this.sshUser,
+    sshKeyPath: sshKeyPath ?? this.sshKeyPath,
+    notes: notes ?? this.notes,
+    metadataJson: metadataJson ?? this.metadataJson,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CustomServer copyWithCompanion(CustomServersCompanion data) {
+    return CustomServer(
+      server_pk: data.server_pk.present ? data.server_pk.value : this.server_pk,
+      client_fk: data.client_fk.present ? data.client_fk.value : this.client_fk,
+      name: data.name.present ? data.name.value : this.name,
+      host: data.host.present ? data.host.value : this.host,
+      port: data.port.present ? data.port.value : this.port,
+      sshUser: data.sshUser.present ? data.sshUser.value : this.sshUser,
+      sshKeyPath: data.sshKeyPath.present
+          ? data.sshKeyPath.value
+          : this.sshKeyPath,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      metadataJson: data.metadataJson.present
+          ? data.metadataJson.value
+          : this.metadataJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomServer(')
+          ..write('server_pk: $server_pk, ')
+          ..write('client_fk: $client_fk, ')
+          ..write('name: $name, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('sshUser: $sshUser, ')
+          ..write('sshKeyPath: $sshKeyPath, ')
+          ..write('notes: $notes, ')
+          ..write('metadataJson: $metadataJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    server_pk,
+    client_fk,
+    name,
+    host,
+    port,
+    sshUser,
+    sshKeyPath,
+    notes,
+    metadataJson,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomServer &&
+          other.server_pk == this.server_pk &&
+          other.client_fk == this.client_fk &&
+          other.name == this.name &&
+          other.host == this.host &&
+          other.port == this.port &&
+          other.sshUser == this.sshUser &&
+          other.sshKeyPath == this.sshKeyPath &&
+          other.notes == this.notes &&
+          other.metadataJson == this.metadataJson &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CustomServersCompanion extends UpdateCompanion<CustomServer> {
+  final Value<int> server_pk;
+  final Value<int> client_fk;
+  final Value<String> name;
+  final Value<String> host;
+  final Value<int> port;
+  final Value<String> sshUser;
+  final Value<String> sshKeyPath;
+  final Value<String> notes;
+  final Value<String> metadataJson;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const CustomServersCompanion({
+    this.server_pk = const Value.absent(),
+    this.client_fk = const Value.absent(),
+    this.name = const Value.absent(),
+    this.host = const Value.absent(),
+    this.port = const Value.absent(),
+    this.sshUser = const Value.absent(),
+    this.sshKeyPath = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.metadataJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  CustomServersCompanion.insert({
+    this.server_pk = const Value.absent(),
+    required int client_fk,
+    required String name,
+    required String host,
+    this.port = const Value.absent(),
+    this.sshUser = const Value.absent(),
+    this.sshKeyPath = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.metadataJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : client_fk = Value(client_fk),
+       name = Value(name),
+       host = Value(host);
+  static Insertable<CustomServer> custom({
+    Expression<int>? server_pk,
+    Expression<int>? client_fk,
+    Expression<String>? name,
+    Expression<String>? host,
+    Expression<int>? port,
+    Expression<String>? sshUser,
+    Expression<String>? sshKeyPath,
+    Expression<String>? notes,
+    Expression<String>? metadataJson,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (server_pk != null) 'server_pk': server_pk,
+      if (client_fk != null) 'client_fk': client_fk,
+      if (name != null) 'name': name,
+      if (host != null) 'host': host,
+      if (port != null) 'port': port,
+      if (sshUser != null) 'ssh_user': sshUser,
+      if (sshKeyPath != null) 'ssh_key_path': sshKeyPath,
+      if (notes != null) 'notes': notes,
+      if (metadataJson != null) 'metadata_json': metadataJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  CustomServersCompanion copyWith({
+    Value<int>? server_pk,
+    Value<int>? client_fk,
+    Value<String>? name,
+    Value<String>? host,
+    Value<int>? port,
+    Value<String>? sshUser,
+    Value<String>? sshKeyPath,
+    Value<String>? notes,
+    Value<String>? metadataJson,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return CustomServersCompanion(
+      server_pk: server_pk ?? this.server_pk,
+      client_fk: client_fk ?? this.client_fk,
+      name: name ?? this.name,
+      host: host ?? this.host,
+      port: port ?? this.port,
+      sshUser: sshUser ?? this.sshUser,
+      sshKeyPath: sshKeyPath ?? this.sshKeyPath,
+      notes: notes ?? this.notes,
+      metadataJson: metadataJson ?? this.metadataJson,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (server_pk.present) {
+      map['server_pk'] = Variable<int>(server_pk.value);
+    }
+    if (client_fk.present) {
+      map['client_fk'] = Variable<int>(client_fk.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (port.present) {
+      map['port'] = Variable<int>(port.value);
+    }
+    if (sshUser.present) {
+      map['ssh_user'] = Variable<String>(sshUser.value);
+    }
+    if (sshKeyPath.present) {
+      map['ssh_key_path'] = Variable<String>(sshKeyPath.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (metadataJson.present) {
+      map['metadata_json'] = Variable<String>(metadataJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomServersCompanion(')
+          ..write('server_pk: $server_pk, ')
+          ..write('client_fk: $client_fk, ')
+          ..write('name: $name, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('sshUser: $sshUser, ')
+          ..write('sshKeyPath: $sshKeyPath, ')
+          ..write('notes: $notes, ')
+          ..write('metadataJson: $metadataJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SkillsTable extends Skills with TableInfo<$SkillsTable, Skill> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -15187,6 +15833,7 @@ abstract class _$NexusDatabase extends GeneratedDatabase {
   late final $ChatSessionsTable chatSessions = $ChatSessionsTable(this);
   late final $UserStoriesTable userStories = $UserStoriesTable(this);
   late final $TasksTable tasks = $TasksTable(this);
+  late final $CustomServersTable customServers = $CustomServersTable(this);
   late final $SkillsTable skills = $SkillsTable(this);
   late final $DeploymentsTable deployments = $DeploymentsTable(this);
   late final $ActivityLogsTable activityLogs = $ActivityLogsTable(this);
@@ -15215,6 +15862,7 @@ abstract class _$NexusDatabase extends GeneratedDatabase {
     chatSessions,
     userStories,
     tasks,
+    customServers,
     skills,
     deployments,
     activityLogs,
@@ -15326,6 +15974,25 @@ final class $$ClientsTableReferences
     );
 
     final cache = $_typedResult.readTableOrNull(_tasksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CustomServersTable, List<CustomServer>>
+  _customServersRefsTable(_$NexusDatabase db) => MultiTypedResultKey.fromTable(
+    db.customServers,
+    aliasName: 'clients__client_pk__custom_servers__client_fk',
+  );
+
+  $$CustomServersTableProcessedTableManager get customServersRefs {
+    final manager = $$CustomServersTableTableManager($_db, $_db.customServers)
+        .filter(
+          (f) =>
+              f.client_fk.client_pk.sqlEquals($_itemColumn<int>('client_pk')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(_customServersRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -15531,6 +16198,31 @@ class $$ClientsTableFilterComposer
           }) => $$TasksTableFilterComposer(
             $db: $db,
             $table: $db.tasks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> customServersRefs(
+    Expression<bool> Function($$CustomServersTableFilterComposer f) f,
+  ) {
+    final $$CustomServersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.client_pk,
+      referencedTable: $db.customServers,
+      getReferencedColumn: (t) => t.client_fk,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomServersTableFilterComposer(
+            $db: $db,
+            $table: $db.customServers,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -15800,6 +16492,31 @@ class $$ClientsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> customServersRefs<T extends Object>(
+    Expression<T> Function($$CustomServersTableAnnotationComposer a) f,
+  ) {
+    final $$CustomServersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.client_pk,
+      referencedTable: $db.customServers,
+      getReferencedColumn: (t) => t.client_fk,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomServersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customServers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> skillsRefs<T extends Object>(
     Expression<T> Function($$SkillsTableAnnotationComposer a) f,
   ) {
@@ -15919,6 +16636,7 @@ class $$ClientsTableTableManager
             bool agentPersonasRefs,
             bool projectsRefs,
             bool tasksRefs,
+            bool customServersRefs,
             bool skillsRefs,
             bool deploymentsRefs,
             bool activityLogsRefs,
@@ -15978,6 +16696,7 @@ class $$ClientsTableTableManager
                 agentPersonasRefs = false,
                 projectsRefs = false,
                 tasksRefs = false,
+                customServersRefs = false,
                 skillsRefs = false,
                 deploymentsRefs = false,
                 activityLogsRefs = false,
@@ -15990,6 +16709,7 @@ class $$ClientsTableTableManager
                     if (agentPersonasRefs) db.agentPersonas,
                     if (projectsRefs) db.projects,
                     if (tasksRefs) db.tasks,
+                    if (customServersRefs) db.customServers,
                     if (skillsRefs) db.skills,
                     if (deploymentsRefs) db.deployments,
                     if (activityLogsRefs) db.activityLogs,
@@ -16071,6 +16791,27 @@ class $$ClientsTableTableManager
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.task_client_fk == item.client_pk,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (customServersRefs)
+                        await $_getPrefetchedData<
+                          Client,
+                          $ClientsTable,
+                          CustomServer
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ClientsTableReferences
+                              ._customServersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ClientsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customServersRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.client_fk == item.client_pk,
                               ),
                           typedResults: items,
                         ),
@@ -16175,6 +16916,7 @@ typedef $$ClientsTableProcessedTableManager =
         bool agentPersonasRefs,
         bool projectsRefs,
         bool tasksRefs,
+        bool customServersRefs,
         bool skillsRefs,
         bool deploymentsRefs,
         bool activityLogsRefs,
@@ -22253,6 +22995,441 @@ typedef $$TasksTableProcessedTableManager =
         bool worker_session_fk,
         bool ciRunsRefs,
       })
+    >;
+typedef $$CustomServersTableCreateCompanionBuilder =
+    CustomServersCompanion Function({
+      Value<int> server_pk,
+      required int client_fk,
+      required String name,
+      required String host,
+      Value<int> port,
+      Value<String> sshUser,
+      Value<String> sshKeyPath,
+      Value<String> notes,
+      Value<String> metadataJson,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+typedef $$CustomServersTableUpdateCompanionBuilder =
+    CustomServersCompanion Function({
+      Value<int> server_pk,
+      Value<int> client_fk,
+      Value<String> name,
+      Value<String> host,
+      Value<int> port,
+      Value<String> sshUser,
+      Value<String> sshKeyPath,
+      Value<String> notes,
+      Value<String> metadataJson,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$CustomServersTableReferences
+    extends BaseReferences<_$NexusDatabase, $CustomServersTable, CustomServer> {
+  $$CustomServersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ClientsTable _client_fkTable(_$NexusDatabase db) =>
+      db.clients.createAlias('custom_servers__client_fk__clients__client_pk');
+
+  $$ClientsTableProcessedTableManager get client_fk {
+    final $_column = $_itemColumn<int>('client_fk')!;
+
+    final manager = $$ClientsTableTableManager(
+      $_db,
+      $_db.clients,
+    ).filter((f) => f.client_pk.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_client_fkTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CustomServersTableFilterComposer
+    extends Composer<_$NexusDatabase, $CustomServersTable> {
+  $$CustomServersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get server_pk => $composableBuilder(
+    column: $table.server_pk,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get port => $composableBuilder(
+    column: $table.port,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sshUser => $composableBuilder(
+    column: $table.sshUser,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sshKeyPath => $composableBuilder(
+    column: $table.sshKeyPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get metadataJson => $composableBuilder(
+    column: $table.metadataJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ClientsTableFilterComposer get client_fk {
+    final $$ClientsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.client_fk,
+      referencedTable: $db.clients,
+      getReferencedColumn: (t) => t.client_pk,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ClientsTableFilterComposer(
+            $db: $db,
+            $table: $db.clients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomServersTableOrderingComposer
+    extends Composer<_$NexusDatabase, $CustomServersTable> {
+  $$CustomServersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get server_pk => $composableBuilder(
+    column: $table.server_pk,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get port => $composableBuilder(
+    column: $table.port,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sshUser => $composableBuilder(
+    column: $table.sshUser,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sshKeyPath => $composableBuilder(
+    column: $table.sshKeyPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get metadataJson => $composableBuilder(
+    column: $table.metadataJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ClientsTableOrderingComposer get client_fk {
+    final $$ClientsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.client_fk,
+      referencedTable: $db.clients,
+      getReferencedColumn: (t) => t.client_pk,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ClientsTableOrderingComposer(
+            $db: $db,
+            $table: $db.clients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomServersTableAnnotationComposer
+    extends Composer<_$NexusDatabase, $CustomServersTable> {
+  $$CustomServersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get server_pk =>
+      $composableBuilder(column: $table.server_pk, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<int> get port =>
+      $composableBuilder(column: $table.port, builder: (column) => column);
+
+  GeneratedColumn<String> get sshUser =>
+      $composableBuilder(column: $table.sshUser, builder: (column) => column);
+
+  GeneratedColumn<String> get sshKeyPath => $composableBuilder(
+    column: $table.sshKeyPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get metadataJson => $composableBuilder(
+    column: $table.metadataJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$ClientsTableAnnotationComposer get client_fk {
+    final $$ClientsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.client_fk,
+      referencedTable: $db.clients,
+      getReferencedColumn: (t) => t.client_pk,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ClientsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.clients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomServersTableTableManager
+    extends
+        RootTableManager<
+          _$NexusDatabase,
+          $CustomServersTable,
+          CustomServer,
+          $$CustomServersTableFilterComposer,
+          $$CustomServersTableOrderingComposer,
+          $$CustomServersTableAnnotationComposer,
+          $$CustomServersTableCreateCompanionBuilder,
+          $$CustomServersTableUpdateCompanionBuilder,
+          (CustomServer, $$CustomServersTableReferences),
+          CustomServer,
+          PrefetchHooks Function({bool client_fk})
+        > {
+  $$CustomServersTableTableManager(
+    _$NexusDatabase db,
+    $CustomServersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomServersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomServersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomServersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> server_pk = const Value.absent(),
+                Value<int> client_fk = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                Value<int> port = const Value.absent(),
+                Value<String> sshUser = const Value.absent(),
+                Value<String> sshKeyPath = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> metadataJson = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CustomServersCompanion(
+                server_pk: server_pk,
+                client_fk: client_fk,
+                name: name,
+                host: host,
+                port: port,
+                sshUser: sshUser,
+                sshKeyPath: sshKeyPath,
+                notes: notes,
+                metadataJson: metadataJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> server_pk = const Value.absent(),
+                required int client_fk,
+                required String name,
+                required String host,
+                Value<int> port = const Value.absent(),
+                Value<String> sshUser = const Value.absent(),
+                Value<String> sshKeyPath = const Value.absent(),
+                Value<String> notes = const Value.absent(),
+                Value<String> metadataJson = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => CustomServersCompanion.insert(
+                server_pk: server_pk,
+                client_fk: client_fk,
+                name: name,
+                host: host,
+                port: port,
+                sshUser: sshUser,
+                sshKeyPath: sshKeyPath,
+                notes: notes,
+                metadataJson: metadataJson,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CustomServersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({client_fk = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (client_fk) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.client_fk,
+                                referencedTable: $$CustomServersTableReferences
+                                    ._client_fkTable(db),
+                                referencedColumn: $$CustomServersTableReferences
+                                    ._client_fkTable(db)
+                                    .client_pk,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CustomServersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$NexusDatabase,
+      $CustomServersTable,
+      CustomServer,
+      $$CustomServersTableFilterComposer,
+      $$CustomServersTableOrderingComposer,
+      $$CustomServersTableAnnotationComposer,
+      $$CustomServersTableCreateCompanionBuilder,
+      $$CustomServersTableUpdateCompanionBuilder,
+      (CustomServer, $$CustomServersTableReferences),
+      CustomServer,
+      PrefetchHooks Function({bool client_fk})
     >;
 typedef $$SkillsTableCreateCompanionBuilder =
     SkillsCompanion Function({
@@ -28354,6 +29531,8 @@ class $NexusDatabaseManager {
       $$UserStoriesTableTableManager(_db, _db.userStories);
   $$TasksTableTableManager get tasks =>
       $$TasksTableTableManager(_db, _db.tasks);
+  $$CustomServersTableTableManager get customServers =>
+      $$CustomServersTableTableManager(_db, _db.customServers);
   $$SkillsTableTableManager get skills =>
       $$SkillsTableTableManager(_db, _db.skills);
   $$DeploymentsTableTableManager get deployments =>
