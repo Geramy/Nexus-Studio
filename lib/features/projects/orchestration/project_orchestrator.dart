@@ -56,6 +56,7 @@ import 'package:nexus_projects_client/features/projects/orchestration/finalize_p
 import 'package:nexus_projects_client/features/projects/orchestration/scaffold_validation.dart';
 import 'package:nexus_projects_client/features/projects/orchestration/scaffold_compatibility.dart';
 import 'package:nexus_projects_client/features/projects/orchestration/js_syntax_repair.dart';
+import 'package:nexus_projects_client/features/projects/orchestration/deploy_readiness.dart';
 import 'package:nexus_projects_client/features/projects/project_baseline.dart'
     show buildProjectBaseline;
 import 'package:nexus_projects_client/features/projects/project_working_hours.dart';
@@ -472,6 +473,12 @@ class ProjectOrchestrator {
   /// passes (same philosophy as the CI loop — not a hard cap). The outer
   /// [_absoluteMaxTestingRounds] is the ultimate backstop.
   static const int _maxFinalPassStagnant = 5;
+
+  /// Bounded fix attempts in the deploy-readiness pass — how many times we'll
+  /// ask the fix agent to make a non-deployable Node/Next.js app actually start
+  /// on a server (add a start/build script, bind to a port) before we stop and
+  /// leave it on record for manual review.
+  static const int _maxDeployReadinessPasses = 3;
 
   /// Turn budget for the read-only Final Pass reviewer that traces each feature's
   /// wiring in the code before giving its verdict.
@@ -4659,6 +4666,12 @@ commits the scaffold after all required artifacts exist.''';
       }
 
       // ── TESTING: PURE CI CONVERGENCE (yellow) ──────────────────────────────
+      // DEPLOY READINESS: can this actually run on a server? Runs BEFORE CI so
+      // any fix it makes is validated by the final CI run. Catches apps that
+      // build locally but can't be started on a production server (no
+      // start/build script, dev-only, …).
+      await _runDeployReadinessPass(project);
+
       _setPhase2(false, null);
       _setTesting(true, 'Testing — running CI on main…');
       final green = await _convergeCi(project, doneSig);
@@ -4813,6 +4826,99 @@ commits the scaffold after all required artifacts exist.''';
       );
     } catch (e) {
       debugPrint('[Orchestrator p$projectId] DESIGN PASS: asset save failed: $e');
+    }
+  }
+
+  /// BUILD PHASE 2 / pre-Testing: SERVER-DEPLOY READINESS. Verifies the finished
+  /// app can actually START as a web server on a port — the thing the Nextify
+  /// deploy does (systemd `npm start` / `next start`, nginx on :80). A project
+  /// can build + pass CI locally yet have no production start path (only a `dev`
+  /// script, no `start`, a Next.js app with no `build`), which would silently
+  /// serve the nginx default page when deployed. For Node/Next.js apps we code a
+  /// bounded fix (add the start/build script, bind to a port); for Flutter/static
+  /// projects we only note it (a different hosting path, not a Node server).
+  Future<void> _runDeployReadinessPass(Project project) async {
+    if (!await _stillRunning()) return;
+    final ws = (await _resolveWorkspaceHandles()).ws;
+    if (ws == null) return;
+
+    // The shallowest real package.json (skip generated/vendor/node_modules).
+    Future<String> readPkg() async {
+      for (final f in await ws.walk()) {
+        if (f.isDirectory) continue;
+        final rel = f.path.startsWith('/') ? f.path.substring(1) : f.path;
+        if (rel.split('/').last.toLowerCase() == 'package.json' &&
+            !_isGeneratedOrVendor(rel) &&
+            !rel.toLowerCase().contains('node_modules/')) {
+          try {
+            return await ws.readString(f.path);
+          } catch (_) {
+            return '';
+          }
+        }
+      }
+      return '';
+    }
+
+    final paths = (await ws.walk())
+        .where((f) => !f.isDirectory)
+        .map((f) => f.path.startsWith('/') ? f.path.substring(1) : f.path)
+        .toList();
+    String pkgJson = await readPkg();
+
+    DeployReadiness rd =
+        analyzeDeployReadiness(packageJson: pkgJson, filePaths: paths);
+    debugPrint(
+      '[Orchestrator p$projectId] DEPLOY READINESS: ${rd.stack} — '
+      '${rd.deployable
+          ? "deployable to a server ✓"
+          : "NOT deployable: ${rd.issues}"}',
+    );
+
+    if (rd.deployable) return;
+    // Not a Nextify-Node target (Flutter/Dart/static/unknown) — different
+    // hosting path; note it and move on rather than churn the app into a Node
+    // server.
+    if (rd.stack != DeployStack.node && rd.stack != DeployStack.nextjs) {
+      debugPrint(
+        '[Orchestrator p$projectId] DEPLOY READINESS: ${rd.stack} is not a '
+        'Nextify Node target (different hosting path) — leaving as-is.',
+      );
+      return;
+    }
+
+    // Node/Next.js that can't be started on a server → code a bounded fix, then
+    // re-check. Self-limiting: once it reports deployable we stop.
+    for (var pass = 1; pass <= _maxDeployReadinessPasses; pass++) {
+      if (!await _stillRunning()) return;
+      _setPhase2(
+        true,
+        'Build phase 2 — making the app server-deployable (pass $pass)…',
+      );
+      final brief = StringBuffer()
+        ..writeln('This finished app must be deployable to a PRODUCTION SERVER: '
+            'a systemd service starts it with `npm start` (for Next.js the deploy '
+            'runs `next start`, which requires a prior `next build`), and nginx on '
+            'port 80 reverse-proxies it on a port (3000).')
+        ..writeln('The deploy-readiness check found these problems:')
+        ..writeln(rd.issues.map((i) => '- $i').join('\n'))
+        ..writeln('\nSuggested fixes:')
+        ..writeln(rd.hints.map((h) => '- $h').join('\n'))
+        ..writeln('\nFix ONLY what makes it launch as a real web server: the '
+            'package.json start/build script and, if missing, a minimal server '
+            'entry that binds to 0.0.0.0:3000. Do NOT change feature logic, UI, '
+            'or tests. Commit when done.');
+      await _runFixAgent(project, brief.toString().trim(), pass, deploy: true);
+
+      pkgJson = await readPkg();
+      rd = analyzeDeployReadiness(packageJson: pkgJson, filePaths: paths);
+      debugPrint(
+        '[Orchestrator p$projectId] DEPLOY READINESS (pass $pass): '
+        '${rd.deployable
+            ? "now deployable ✓"
+            : "still not deployable: ${rd.issues}"}',
+      );
+      if (rd.deployable) break;
     }
   }
 
@@ -5344,6 +5450,11 @@ commits the scaffold after all required artifacts exist.''';
     // and the web tools (it researches the domain's look), and routes generated
     // images into the workspace's assets/ folder.
     bool design = false,
+    // [deploy]: SERVER-DEPLOY READINESS push — [errors] is the deployability
+    // verdict (issues + hints). The agent makes ONLY the pieces that let the app
+    // start as a real web server on a port (package.json start/build script, a
+    // minimal server entry binding to 0.0.0.0) — never feature logic/UI/tests.
+    bool deploy = false,
   }) async {
     final persona =
         await _findPersonaForRole(AgentRole.sdeGeneralist) ??
@@ -5377,7 +5488,23 @@ commits the scaffold after all required artifacts exist.''';
       ..writeln(defaultSystemPrompt(AgentRole.sdeGeneralist))
       ..writeln()
       ..writeln(
-        design
+        deploy
+            ? 'You are the SERVER-DEPLOYABILITY agent. The project is built and '
+              'merged onto main, but it must ALSO run on a production server: a '
+              'systemd service starts it with `npm start` (for Next.js the deploy '
+              'runs `next start`, which needs a prior `next build`), and nginx on '
+              'port 80 reverse-proxies the app on a port (3000). Your ONLY job is '
+              'to make the app START AS A REAL WEB SERVER that binds to a port. '
+              'Do NOT touch feature logic, UI, or tests — only the pieces that '
+              'make it launch: (1) package.json — ensure a production "start" '
+              'script exists (e.g. "start": "node server.js"); for Next.js ensure '
+              'a "build": "next build" script is present (next start needs it); '
+              '(2) if there is no server entry point, add a MINIMAL one that '
+              'serves the app and listens on process.env.PORT || 3000; (3) make '
+              'sure it binds to 0.0.0.0 (all interfaces), not just localhost, so '
+              'nginx can reach it. Keep changes minimal and commit when the app '
+              'can be started with npm start.'
+            : design
             ? 'You are the end-of-project DESIGN agent. Every requested feature '
                   'is ALREADY BUILT and merged onto main — this is a VISUAL & '
                   'SHELL pass, not a logic pass. As scaffolded the app looks like '
@@ -5588,7 +5715,14 @@ commits the scaffold after all required artifacts exist.''';
       ),
     );
 
-    var kickoff = design
+    var kickoff = deploy
+        ? 'The deploy-readiness check found the app cannot start on a production '
+              'server. Problems:\n\n$errors\n\nFix ONLY what makes it launch as a '
+              'real web server: the package.json start/build script and, if '
+              'missing, a minimal server entry that binds to 0.0.0.0:3000. Do NOT '
+              'change feature logic, UI, or tests. Commit when the app can be '
+              'started with npm start.'
+        : design
         ? 'Design this project now. Work SEQUENTIALLY and write early — do NOT '
               'read the whole codebase up front. Steps: (1) read ONLY lib/main.dart, '
               'lib/app_routes.dart, pubspec.yaml and the current home/lobby page; '
