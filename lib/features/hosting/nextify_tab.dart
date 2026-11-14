@@ -43,15 +43,6 @@ class _NextifyTabState extends ConsumerState<NextifyTab> {
     _refresh();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Re-pull account/instances whenever the active key changes.
-    ref.listen(nextifySelectedKeyIdProvider, (prev, next) {
-      if (prev != next) _refresh();
-    });
-  }
-
   Future<void> _refresh() async {
     setState(() {
       _busy = true;
@@ -277,6 +268,12 @@ class _NextifyTabState extends ConsumerState<NextifyTab> {
 
   @override
   Widget build(BuildContext context) {
+    // Re-pull account/instances when the active key changes (e.g. selected via
+    // the launch dialog). Guarded so the initial null→value emission doesn't
+    // re-fetch (initState already did).
+    ref.listen(nextifySelectedKeyIdProvider, (prev, next) {
+      if (prev != null && prev != next) _refresh();
+    });
     final theme = Theme.of(context);
     final keysAsync = ref.watch(nextifyKeysProvider);
     final selId = ref.watch(nextifySelectedKeyIdProvider).value;
