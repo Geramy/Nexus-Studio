@@ -756,6 +756,20 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
         tag: 'nextify',
       );
 
+      // Preflight: a Node/Next.js deploy needs a package.json. If the
+      // workspace has no app code (the project was never built), fail fast
+      // with a clear message instead of provisioning a VM that ends up
+      // serving the nginx default page.
+      if (!File('${mat.dir.path}/package.json').existsSync()) {
+        _append(DockerBuildEvent(
+            'No web app to deploy: this project\u2019s workspace has no '
+            'package.json (it has not been built yet). Run the build '
+            'pipeline to generate code, then launch again.',
+            isError: true));
+        if (mounted) setState(() => _phase = _Phase.error);
+        return;
+      }
+
       _append(DockerBuildEvent('Creating Nextify instance "$name" ($_nextifyMachine, '
           '$_nextifyRegion) and pushing the files over SSH (no Git needed)…'));
       final res = await deployer.launchLocal(
