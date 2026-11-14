@@ -6,192 +6,138 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:nexus_projects_client/core/providers/app_shell_provider.dart';
-import 'package:nexus_projects_client/features/hosting/hosting_page.dart'
-    show hostingTabProvider;
-import 'package:nexus_projects_client/infrastructure/nextify/nextify_key_store.dart';
-import 'package:nexus_projects_client/infrastructure/nextify/nextify_models.dart';
+import 'package:nexus_projects_client/features/hosting/hosting_page.dart';
 import 'package:nexus_projects_client/infrastructure/nextify/nextify_providers.dart';
 
-/// Whether a Nextify API key is stored on this machine.
-final nextifyKeyPresentProvider = FutureProvider<bool>((ref) async {
-  final token = await ref.watch(nextifyKeyStoreProvider).read();
-  return token != null && token.trim().isNotEmpty;
-});
-
-/// A small Account-page card for the Nextify (sister-company) connection:
-/// shows whether an API key is stored and lets you connect / disconnect, with
-/// a shortcut to the full Nextify management in the Hosting tab.
+/// Compact Nextify status on the Account page: how many keys are stored, the
+/// selected key's account, and a shortcut to manage keys in the Hosting tab.
+/// (Key create/select/delete live in the Hosting → Nextify "Keys" card.)
 class NextifyAccountCard extends ConsumerWidget {
   const NextifyAccountCard({super.key});
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final hasKey = ref.watch(nextifyKeyPresentProvider);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: hasKey.when(
-          loading: () => const Padding(
-            padding: EdgeInsets.all(16),
-            child: Row(children: [
-              SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-              SizedBox(width: 8),
-              Text('Nextify'),
-            ]),
-          ),
-          error: (e, _) => _row(context, 'Nextify', 'Could not read Nextify key: $e'),
-          data: (present) => present
-              ? _row(
-                  context,
-                  'Nextify',
-                  'Nextify key saved. Manage instances and hosting from the '
-                  'Hosting tab.',
-                  actions: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FilledButton.tonal(
-                        onPressed: () => _openHostingTab(ref),
-                        child: const Text('Manage'),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: () => _disconnect(context, ref),
-                        child: const Text('Disconnect'),
-                      ),
-                    ],
-                  ),
-                )
-              : _row(
-                  context,
-                  'Nextify',
-                  'Connect a Nextify API key to host projects on Nextify '
-                  '(sister company) cloud VMs.',
-                  actions: FilledButton(
-                    onPressed: () => _connect(context, ref),
-                    child: const Text('Connect'),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _row(BuildContext context, String title, String subtitle,
-      {Widget? actions}) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.cloud_outlined, size: 18),
-            const SizedBox(width: 8),
-            Text(title,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w600, fontSize: 15)),
-            const Spacer(),
-            if (actions != null) actions,
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(subtitle,
-            style: TextStyle(fontSize: 13, color: theme.colorScheme.outline)),
-      ],
-    );
-  }
-
-  void _openHostingTab(WidgetRef ref) {
+  void _manage(WidgetRef ref) {
     ref.read(hostingTabProvider.notifier).state = 0; // Nextify tab
     ref.read(currentMainViewProvider.notifier).setView(MainView.hosting);
   }
 
-  Future<void> _connect(BuildContext context, WidgetRef ref) async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Connect to Nextify'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final keysCount =
+        (ref.watch(nextifyKeysProvider).value ?? const []).length;
+    final accountAsync = ref.watch(nextifyAccountProvider);
+    final account = accountAsync.value;
+    final connected = account != null;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Paste your Nextify API key (nxt_…). You can get one '
-                'from the Nextify dashboard.',
-                style: TextStyle(fontSize: 13)),
+            Row(
+              children: [
+                Icon(Icons.cloud,
+                    size: 16, color: theme.colorScheme.outline),
+                const SizedBox(width: 8),
+                const Text('Nextify',
+                    style: TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                _StatusChip(
+                  label: keysCount == 0
+                      ? 'Not set up'
+                      : '$keysCount ${keysCount == 1 ? 'key' : 'keys'}',
+                  active: connected,
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'API key',
-                border: OutlineInputBorder(),
+            if (keysCount == 0)
+              Text(
+                'No Nextify keys yet. Add one to host projects in the cloud.',
+                style: TextStyle(
+                    fontSize: 13, color: theme.colorScheme.outline),
+              )
+            else if (accountAsync.isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else if (account != null) ...[
+              _kv(theme, 'Account', account.accountName),
+              _kv(theme, 'Plan', account.plan),
+            ]
+            else
+              Text(
+                '$keysCount ${keysCount == 1 ? 'key' : 'keys'} saved — open '
+                'Hosting to check the connection.',
+                style: TextStyle(
+                    fontSize: 13, color: theme.colorScheme.outline),
+              ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () => _manage(ref),
+                icon: const Icon(Icons.settings, size: 16),
+                label: const Text('Manage keys'),
               ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              final k = ctrl.text.trim();
-              if (k.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Enter your API key.')));
-                return;
-              }
-              await ref.read(nextifyKeyStoreProvider).write(k);
-              ref.invalidate(nextifyClientProvider);
-              ref.invalidate(nextifyKeyPresentProvider);
-              Navigator.pop(ctx, true);
-            },
-            child: const Text('Save & connect'),
-          ),
-        ],
       ),
     );
-    if (ok != true || !context.mounted) return;
-    // Best-effort: verify the key + surface the account, or warn if it's bad.
-    try {
-      final client = await ref.read(nextifyClientProvider.future);
-      final me = await client?.me();
-      if (me != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                'Connected as ${me.accountName} (${me.plan.toUpperCase()}).')));
-      }
-    } on NextifyApiException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Key saved, but the API said: ${e.message}'),
-        backgroundColor: Colors.red,
-      ));
-    } catch (_) {}
   }
+}
 
-  Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Disconnect Nextify?'),
-        content: const Text(
-            'This clears the stored Nextify API key. Running instances are '
-            'not touched — only your local connection is removed.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child:
-                  const Text('Disconnect', style: TextStyle(color: Colors.red))),
+Widget _kv(ThemeData theme, String k, String v) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(k,
+              style: TextStyle(fontSize: 13, color: theme.colorScheme.outline)),
+        ),
+        Expanded(
+          child: Text(v,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        ),
+      ],
+    ),
+  );
+}
+
+class _StatusChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  const _StatusChip({required this.label, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = active
+        ? Colors.green
+        : theme.colorScheme.outline;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle,
+              size: 8, color: active ? Colors.green : theme.colorScheme.outline),
+          const SizedBox(width: 6),
+          Text(label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
         ],
       ),
     );
-    if (ok != true || !context.mounted) return;
-    await ref.read(nextifyKeyStoreProvider).delete();
-    ref.invalidate(nextifyClientProvider);
-    ref.invalidate(nextifyKeyPresentProvider);
   }
 }

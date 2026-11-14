@@ -20,6 +20,7 @@ import 'package:nexus_projects_client/infrastructure/nextify/nextify_client.dart
 import 'package:nexus_projects_client/infrastructure/nextify/nextify_deploy.dart';
 import 'package:nexus_projects_client/infrastructure/nextify/nextify_key_store.dart';
 import 'package:nexus_projects_client/infrastructure/nextify/nextify_models.dart';
+import 'package:nexus_projects_client/infrastructure/nextify/nextify_providers.dart';
 import 'package:nexus_projects_client/infrastructure/workspace/workspace_provider.dart';
 
 import 'dockerfile_templates.dart';
@@ -201,9 +202,10 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       _containerPort.text = '${tpl.containerPort}';
       _dockerfile.text = tpl.dockerfile.trim();
 
-      // Nextify: prefill the stored key + default instance name + machine list.
+      // Nextify: prefill the SELECTED key + default instance name + machines.
       _nextifyName.text = base;
-      _nextifyKey.text = (await ref.read(nextifyKeyStoreProvider).read()) ?? '';
+      _nextifyKey.text =
+          (await ref.read(nextifyKeyManagerProvider).selected())?.token ?? '';
       if (_nextifyKey.text.trim().isNotEmpty) {
         try {
           final m = await NextifyClient(_nextifyKey.text.trim())
@@ -700,7 +702,24 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       if (mounted) setState(() => _phase = _Phase.error);
       return;
     }
-    await ref.read(nextifyKeyStoreProvider).write(key);
+    // Make the key used for this launch the selected one (add it if new), so
+    // the Hosting tab reflects it afterwards.
+    final mgr = ref.read(nextifyKeyManagerProvider);
+    NextifyKeyRecord? existingKey;
+    for (final k in await mgr.list()) {
+      if (k.token.trim() == key) {
+        existingKey = k;
+        break;
+      }
+    }
+    if (existingKey != null) {
+      await mgr.select(existingKey.id);
+    } else {
+      final rec = await mgr.add(label: 'Key', token: key);
+      await mgr.select(rec.id);
+    }
+    ref.invalidate(nextifyKeysProvider);
+    ref.invalidate(nextifySelectedKeyIdProvider);
     final client = NextifyClient(key);
     final deployer = NextifyDeployer(client);
     final rawName = _nextifyName.text.trim().isEmpty ? 'app' : _nextifyName.text.trim();
