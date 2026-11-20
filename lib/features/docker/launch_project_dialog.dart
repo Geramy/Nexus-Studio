@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:nexus_projects_client/core/providers/app_shell_provider.dart';
+import 'package:nexus_projects_client/features/projects/exploration/task_generator.dart';
 import 'package:nexus_projects_client/infrastructure/build/workspace_materializer.dart';
 import 'package:nexus_projects_client/infrastructure/database/nexus_database.dart'
     show NexusDatabase;
@@ -76,7 +78,7 @@ const _defaultNextifyMachines = [
   NextifyMachine(code: 'sm1.s2-4', vcpu: 2, ramGb: 4, priceMonthCents: 2520),
 ];
 
-enum _Phase { preparing, ready, working, done, error }
+enum _Phase { preparing, ready, working, building, done, error }
 
 class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
   final _tag = TextEditingController();
@@ -108,7 +110,7 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
   String? _openUrl; // web container → open in browser
   String? _exePath; // windows build → reveal the .exe
 
-  bool get _busy => _phase == _Phase.working;
+  bool get _busy => _phase == _Phase.working || _phase == _Phase.building;
 
   @override
   void initState() {
@@ -756,18 +758,15 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
         tag: 'nextify',
       );
 
-      // Preflight: a Node/Next.js deploy needs a package.json. If the
-      // workspace has no app code (the project was never built), fail fast
-      // with a clear message instead of provisioning a VM that ends up
-      // serving the nginx default page.
+      // If the workspace has no app code yet (never built), run the FULL build
+      // pipeline first — generate tasks from the stories, code it, CI — wait
+      // for it to finish, then re-materialise the finished app. No "run the
+      // build first" dead-end: one click builds AND deploys. If the project is
+      // already built, this is skipped and we deploy straight away.
       if (!File('${mat.dir.path}/package.json').existsSync()) {
-        _append(DockerBuildEvent(
-            'No web app to deploy: this project\u2019s workspace has no '
-            'package.json (it has not been built yet). Run the build '
-            'pipeline to generate code, then launch again.',
-            isError: true));
-        if (mounted) setState(() => _phase = _Phase.error);
-        return;
+        final built = await _buildThenRematerialize(mat);
+        if (built == null) return; // error already surfaced + phase set
+        mat = built;
       }
 
       _append(DockerBuildEvent('Creating Nextify instance "$name" ($_nextifyMachine, '
@@ -817,6 +816,150 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
     } finally {
       await mat?.dispose();
     }
+  }
+
+  /// The project's workspace has no app code yet (no package.json) — run the
+  /// FULL build pipeline (generate tasks from the stories → orchestrate → CI),
+  /// wait for it to reach completion, then re-materialise the finished app.
+  /// Takes ownership of [oldMat] (the empty materialisation) and disposes it.
+  /// Returns a freshly-materialised, built app to push, or null on failure (a
+  /// clear error is appended to the log and [_phase] is set to error).
+  Future<MaterializedWorkspace?> _buildThenRematerialize(
+      MaterializedWorkspace oldMat) async {
+    final db = widget.db;
+    final pk = widget.projectPk;
+    await oldMat.dispose();
+
+    // Make sure this project is the FOCUSED one so its orchestrator (driven by
+    // the main shell) actually runs the build. A no-op in the normal case —
+    // every launch entry point already targets the current project.
+    if (ref.read(currentProjectIdProvider) != pk) {
+      ref.read(currentProjectIdProvider.notifier).selectProject(pk);
+    }
+
+    final project = await db.getProjectById(pk);
+    final state = project?.orchestrationState ?? 'stopped';
+    final tasks = await db.getTasksForProject(pk);
+    final stories = await db.getUserStoriesForProject(pk);
+
+    if (stories.isEmpty && tasks.isEmpty) {
+      _append(const DockerBuildEvent(
+          'This project has no user stories to build from yet. Add some '
+          '(Explore/Chat), then launch again.',
+          isError: true));
+      if (mounted) setState(() => _phase = _Phase.error);
+      return null;
+    }
+    // A build needs an AI server to drive the worker agents — fail fast with a
+    // clear pointer instead of a 90-minute stall.
+    if (project != null &&
+        (await db.getInferenceServersForClient(project.client_fk)).isEmpty) {
+      _append(const DockerBuildEvent(
+          'No AI server is configured for this project, so it can\u2019t be '
+          'built automatically. Configure an AI server (Agents \u2192 Servers), '
+          'then launch again.',
+          isError: true));
+      if (mounted) setState(() => _phase = _Phase.error);
+      return null;
+    }
+    // Built to completion but produced no web app \u2192 not a deployable
+    // Node/Next.js app (Flutter/desktop).
+    if (state == 'completed') {
+      _append(const DockerBuildEvent(
+          'This project is built but has no web app (package.json), so it '
+          'can\u2019t be hosted on Nextify. Use the Docker or Windows launch for '
+          'non-web apps.',
+          isError: true));
+      if (mounted) setState(() => _phase = _Phase.error);
+      return null;
+    }
+
+    if (mounted) setState(() => _phase = _Phase.building);
+    _append(const DockerBuildEvent(
+        'No built app yet \u2014 running the full build first (task generation, '
+        'coding, CI). This can take several minutes\u2026'));
+
+    // Kick the pipeline off: generate tasks (if none) and/or set the project
+    // running so the (focused) orchestrator picks it up.
+    if (tasks.isEmpty) {
+      _append(DockerBuildEvent(
+          'Generating tasks from ${stories.length} user story(ies)\u2026'));
+      await ref.read(taskGeneratorProvider(pk)).run();
+    } else if (state != 'running' && state != 'editing') {
+      _append(const DockerBuildEvent('Resuming the build\u2026'));
+      await db.setProjectOrchestrationState(pk, 'running');
+    } else {
+      _append(const DockerBuildEvent('Build already running \u2014 waiting\u2026'));
+    }
+
+    // Watch until the pipeline reaches 'completed' (or stalls / times out).
+    final deadline = DateTime.now().add(const Duration(minutes: 90));
+    String? lastSig;
+    var notRunningSince = DateTime.fromMillisecondsSinceEpoch(0);
+    while (mounted) {
+      if (DateTime.now().isAfter(deadline)) {
+        _append(const DockerBuildEvent(
+            'The build did not finish in time. Close this dialog and launch '
+            'again once the build is done.',
+            isError: true));
+        if (mounted) setState(() => _phase = _Phase.error);
+        return null;
+      }
+      final p = await db.getProjectById(pk);
+      final t = await db.getTasksForProject(pk);
+      final st = p?.orchestrationState ?? 'stopped';
+      final done = t.where((x) => x.status == 'Done').length;
+      final sig = '$st:$done/${t.length}';
+      if (sig != lastSig) {
+        lastSig = sig;
+        _append(DockerBuildEvent('Building\u2026 $done/${t.length} tasks done '
+            '(state: $st).'));
+      }
+      if (st == 'completed') {
+        _append(const DockerBuildEvent('Build complete \u2014 deploying\u2026'));
+        break;
+      }
+      if (st != 'running' && st != 'editing') {
+        if (notRunningSince.microsecondsSinceEpoch == 0) {
+          notRunningSince = DateTime.now();
+        } else if (DateTime.now().difference(notRunningSince) >
+            const Duration(seconds: 45)) {
+          _append(DockerBuildEvent(
+              'The build stopped (state: $st) before finishing. Open the '
+              'project to inspect/resume it, then launch again.',
+              isError: true));
+          if (mounted) setState(() => _phase = _Phase.error);
+          return null;
+        }
+      } else {
+        notRunningSince = DateTime.fromMillisecondsSinceEpoch(0);
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+    if (!mounted) return null;
+
+    // Fresh read of the now-built virtual disk (drop the cached handle so the
+    // finished files are picked up).
+    ref.invalidate(workspaceFsProvider(pk));
+    final ws = await ref.read(workspaceFsProvider(pk).future);
+    final fresh = await WorkspaceMaterializer().materialize(
+      ws,
+      from: _subdir.isEmpty ? '/' : '/$_subdir',
+      tag: 'nextify_built',
+    );
+    if (!File('${fresh.dir.path}/package.json').existsSync()) {
+      _append(const DockerBuildEvent(
+          'The build finished but produced no web app (package.json) \u2014 '
+          'nothing deployable to Nextify.',
+          isError: true));
+      await fresh.dispose();
+      if (mounted) setState(() => _phase = _Phase.error);
+      return null;
+    }
+    _append(DockerBuildEvent(
+        'Built app ready (${fresh.fileCount} file(s)). Continuing with the '
+        'Nextify launch\u2026'));
+    return fresh;
   }
 
   Future<void> _testNextify() async {
@@ -939,7 +1082,12 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
             onPressed: () => revealInFileManager(_exePath!),
           ),
         TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          // Cancel is allowed while the (long) build runs — the build keeps going
+          // in the background and re-launching resumes the wait — but is locked
+          // during the short deploy so a half-provisioned VM isn't abandoned.
+          onPressed: _phase == _Phase.working
+              ? null
+              : () => Navigator.of(context).pop(),
           child: Text(_phase == _Phase.done ? 'Close' : 'Cancel'),
         ),
         FilledButton.icon(
@@ -956,6 +1104,7 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
           label: Text(
             switch (_phase) {
               _Phase.working => 'Working…',
+              _Phase.building => 'Building…',
               _Phase.done => isDocker ? 'Launched' : 'Saved',
               _Phase.error => 'Retry',
               _ => (isDocker || isNextify) ? 'Launch' : 'Build & save',
