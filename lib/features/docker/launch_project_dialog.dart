@@ -94,6 +94,7 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
   final List<DockerBuildEvent> _log = [];
   StreamSubscription<DockerBuildEvent>? _sub;
   _Phase _phase = _Phase.preparing;
+  bool _billingNeeded = false; // Nextify 402 -> show the "add a card" pointer
   String _kind = '';
   String _subdir = ''; // project folder holding the manifest ('' = repo root)
   List<_Target> _targets = const [_Target.dockerWeb];
@@ -698,6 +699,7 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
 
   // ── Web → Nextify cloud host (API key) ────────────────────────────
   Future<void> _launchNextify() async {
+    _billingNeeded = false;
     final key = _nextifyKey.text.trim();
     if (key.isEmpty) {
       _append(const DockerBuildEvent('Enter your Nextify API key first.', isError: true));
@@ -808,8 +810,23 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       }
       if (mounted) setState(() => _phase = _Phase.done);
     } on NextifyApiException catch (e) {
-      _append(DockerBuildEvent('Nextify error: $e', isError: true));
-      if (mounted) setState(() => _phase = _Phase.error);
+      if (e.isPaymentRequired) {
+        _append(const DockerBuildEvent(
+            'Nextify needs a payment method on file before it can rent a '
+            'server. This is a Nextify requirement, not a Nexus issue. Your '
+            'card is only charged for what you actually use. Add one in '
+            'Nextify Billing (button below), then try again.',
+            isError: true));
+        if (mounted) {
+          setState(() {
+            _phase = _Phase.error;
+            _billingNeeded = true;
+          });
+        }
+      } else {
+        _append(DockerBuildEvent('Nextify error: $e', isError: true));
+        if (mounted) setState(() => _phase = _Phase.error);
+      }
     } catch (e) {
       _append(DockerBuildEvent('Launch failed: $e', isError: true));
       if (mounted) setState(() => _phase = _Phase.error);
@@ -1080,6 +1097,12 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
             icon: const Icon(Icons.folder_open, size: 16),
             label: const Text('Show saved app'),
             onPressed: () => revealInFileManager(_exePath!),
+          ),
+        if (_billingNeeded)
+          FilledButton.icon(
+            icon: const Icon(Icons.credit_card, size: 16),
+            label: const Text('Open Nextify Billing'),
+            onPressed: () => openUrl(kNextifyBillingUrl),
           ),
         TextButton(
           // Cancel is allowed while the (long) build runs — the build keeps going

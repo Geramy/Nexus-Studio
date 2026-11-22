@@ -19,6 +19,12 @@ class NextifyApiException implements Exception {
   final String message;
   const NextifyApiException(this.status, this.code, this.message);
 
+  /// True when Nextify rejected the action because the account has no payment
+  /// method on file (HTTP 402 / `payment_method_required`) — fixable by adding
+  /// a card in the portal's Billing page, not a Nexus problem.
+  bool get isPaymentRequired =>
+      code == 'payment_method_required' || status == 402;
+
   @override
   String toString() =>
       'Nextify error $status ($code): $message';

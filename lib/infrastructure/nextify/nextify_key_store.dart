@@ -12,6 +12,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// mint keys itself (no API for it), so "generate" opens this page; the user
 /// creates a key there and pastes it back into the app.
 const kNextifyTokensUrl = 'https://portal.nextifynow.com/#/account/api-tokens';
+const kNextifyBillingUrl = 'https://portal.nextifynow.com/#/billing';
 
 /// One Nextify API key. Nextify enforces a hosting limit **per key** (bot
 /// prevention), so a customer keeps several keys — one per "thing" — and picks
