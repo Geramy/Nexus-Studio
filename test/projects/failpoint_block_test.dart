@@ -90,4 +90,52 @@ void main() {
     expect(block, contains('Expected: <True>'));
     expect(block, contains('Actual: <False>'));
   });
+
+  // The errors-only gate (project 15: 134 errors + 1201 warnings reported as
+  // "1336 errors"). Warnings/infos must NOT count as failpoints — they're
+  // non-fatal, and counting them flatlines the progress gate so the project
+  // never converges.
+  group('warnings/infos are not failpoints (errors-only gate)', () {
+    test('an error diagnostic IS a blocker', () {
+      expect(
+        ProjectOrchestrator.isBlockerDiagnosticLine(
+          '   error • The value in a const set literal must be constant '
+              '• lib/x.dart:3:1 • equal_elements_in_const_set',
+        ),
+        isTrue,
+      );
+    });
+
+    test('a warning diagnostic is NOT a blocker', () {
+      expect(
+        ProjectOrchestrator.isBlockerDiagnosticLine(
+          "  warning • Unused local variable 'foo' • lib/x.dart:5:9 "
+              '• unused_local_variable',
+        ),
+        isFalse,
+        reason:
+            'warnings are non-fatal; counting them flatlines the progress gate',
+      );
+    });
+
+    test('an info diagnostic is NOT a blocker', () {
+      expect(
+        ProjectOrchestrator.isBlockerDiagnosticLine(
+          '    info • Unused import • lib/x.dart:1:8 • unused_import',
+        ),
+        isFalse,
+      );
+    });
+
+    test('test-failure context IS still a blocker', () {
+      expect(ProjectOrchestrator.isBlockerDiagnosticLine('  Actual: <False>'),
+          isTrue);
+      expect(
+        ProjectOrchestrator.isBlockerDiagnosticLine(
+          '00:01 +0 -1: /app/x_test.dart: it works [E]',
+        ),
+        isTrue,
+      );
+    });
+  });
 }

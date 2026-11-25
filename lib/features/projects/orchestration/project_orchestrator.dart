@@ -610,24 +610,28 @@ class ProjectOrchestrator {
     caseSensitive: false,
   );
 
-  /// A REAL blocker line — an `error`/`warning` analyzer diagnostic (severity is
-  /// the FIRST token, so we anchor to line start to avoid matching the word
-  /// mid-message) or a test/runtime failure. `flutter test` reports a failing
-  /// test as `mm:ss +P -F: path/test.dart: test name [E]` followed by indented
+  /// A REAL blocker line — an `error` analyzer diagnostic (severity is the FIRST
+  /// token, so we anchor to line start to avoid matching the word mid-message)
+  /// or a test/runtime failure. `flutter test` reports a failing test as
+  /// `mm:ss +P -F: path/test.dart: test name [E]` followed by indented
   /// `Expected:`/`Actual:` diff lines — none of which match `.dart:LINE` (the
   /// path is followed by `: test name`, no digits), so without the `\[E\]` and
   /// Expected/Actual alternatives the fixer only ever saw the noise lines
   /// ("Test failed. See exception logs above.") and couldn't fix a single
   /// failing test — observed: 3 real test failures looping as "5 failpoints"
-  /// for 5+ rounds with zero edits. CI runs `flutter analyze
-  /// --no-fatal-infos`, so `info -` lints (e.g. `withOpacity` deprecations) do
-  /// NOT fail the build. Counting them as failpoints inflates the number (2 real
-  /// errors + 21 deprecation infos → "23 failpoints"), floods the fix agent with
+  /// for 5+ rounds with zero edits.
+  ///
+  /// `warning` is deliberately EXCLUDED. `flutter analyze` runs with
+  /// `--no-fatal-warnings --no-fatal-infos`, so warnings (mostly
+  /// unused_local_variable / unused_element_parameter / unused_import — the
+  /// single biggest source of noise in generated code) and info lints do NOT
+  /// fail the build. Counting them as failpoints inflates the number (134 real
+  /// errors + 1201 warnings → "1335 failpoints"), floods the fix agent with
   /// cosmetic noise instead of the errors that actually break CI, and flatlines
-  /// the progress gate (fixing a real error only nudges 23→21). Info lines are
-  /// dropped from the failpoint set whenever ANY genuine blocker is present.
+  /// the progress gate (fixing all 134 errors only nudges 1335→1201). Only
+  /// genuine errors and test/compile failures are failpoints.
   static final RegExp _blockerLineRe = RegExp(
-    r'^\s*(error|warning)\b\s*[-:•]|\bError:|\bFAILED\b|\bException\b|\[E\]\s*$|^\s*(Expected|Actual):\s',
+    r'^\s*error\b\s*[-:•]|\bError:|\bFAILED\b|\bException\b|\[E\]\s*$|^\s*(Expected|Actual):\s',
     caseSensitive: false,
   );
 
@@ -646,9 +650,10 @@ class ProjectOrchestrator {
   /// Case-SENSITIVE: `failed` appears in prose ("Test failed. See exception
   /// logs above.", "Some tests failed.") and must not count — only the
   /// analyzer's lowercase severity prefix, dart's `Error:`, and a runner's
-  /// all-caps `FAILED` marker are real blockers.
+  /// runner's all-caps `FAILED` marker are real blockers. `warning` is excluded
+  /// (non-fatal — see [_blockerLineRe]).
   static final RegExp _compileOrAnalyzeRe = RegExp(
-    r'^\s*(error|warning)\b\s*[-:•]|\bError:|\bFAILED\b',
+    r'^\s*error\b\s*[-:•]|\bError:|\bFAILED\b',
   );
 
   /// Assemble ONE failpoint for the failing test whose `[E]` line sits at index
@@ -737,6 +742,13 @@ class ProjectOrchestrator {
     final blockers = hits.where(_blockerLineRe.hasMatch).toList();
     return blockers.isNotEmpty ? blockers : hits;
   }
+
+  /// Test hook: is [line] a genuine CI blocker (an `error` analyzer diagnostic,
+  /// or a test/compile failure)? `warning` and `info` lints are deliberately NOT
+  /// blockers — they're non-fatal and must not count toward the failpoint total
+  /// or the progress gate. See [_blockerLineRe].
+  @visibleForTesting
+  static bool isBlockerDiagnosticLine(String line) => _blockerLineRe.hasMatch(line);
 
   ProjectOrchestrator(this.ref, this.projectId);
 
@@ -2682,17 +2694,19 @@ Paths from any other repository, operating system, task, or prior conversation a
     return (text: text, count: picked.length);
   }
 
-  /// True when a RED CI run failed ONLY on info-level analyzer lints — no errors,
-  /// no warnings, and no non-analyze failure (a failed test/build/pub step). Info
-  /// lints (e.g. `use_build_context_synchronously`) are advisory: the app compiles
-  /// and runs, but `flutter analyze` exits non-zero on ANY issue, which otherwise
-  /// stalls the whole project on a single style hint that the fixer can't reliably
-  /// clear. In that case the finalize gate treats the run as GREEN. Conservative:
-  /// ANY non-analyze failed step, or any `error -`/`warning -` diagnostic line in
-  /// an analyze log, returns false (never masks a real failure).
-  Future<bool> _ciRedIsInfoOnly(int runPk) async {
+  /// True when a RED CI run failed ONLY on non-fatal analyzer diagnostics —
+  /// info AND warning lints — with no errors and no non-analyze failure (a
+  /// failed test/build/pub step). Both info and warning lints (e.g.
+  /// use_build_context_synchronously, unused_local_variable, unused_import) are
+  /// advisory: the app compiles and runs, but `flutter analyze` exits non-zero
+  /// on any of them, which otherwise stalls the whole project on cosmetic style
+  /// noise the fixer can't reliably (or should even bother to) clear. In that
+  /// case the finalize gate treats the run as GREEN. Conservative: ANY
+  /// non-analyze failed step, or any `error` diagnostic line in an analyze log,
+  /// returns false (never masks a real failure).
+  Future<bool> _ciRedIsCosmeticOnly(int runPk) async {
     final jobs = await _db.getCiJobsForRun(runPk);
-    final sevRe = RegExp(r'^(error|warning)\s+[-•]', caseSensitive: false);
+    final errRe = RegExp(r'^error\s+[-•]', caseSensitive: false);
     var sawFailedAnalyze = false;
     for (final job in jobs) {
       final steps = await _db.getCiStepsForJob(job.ci_job_pk);
@@ -2701,10 +2715,10 @@ Paths from any other repository, operating system, task, or prior conversation a
         if (!step.name.toLowerCase().contains('analyze')) {
           return false; // a non-analyze step failed → a real failure
         }
-        final hasErrOrWarn = step.logText
+        final hasError = step.logText
             .split('\n')
-            .any((l) => sevRe.hasMatch(l.trimLeft()));
-        if (hasErrOrWarn) return false; // real errors/warnings, not just infos
+            .any((l) => errRe.hasMatch(l.trimLeft()));
+        if (hasError) return false; // a real error, not just cosmetic lints
         sawFailedAnalyze = true;
       }
     }
@@ -4286,20 +4300,25 @@ commits the scaffold after all required artifacts exist.''';
     final gen = codegen
         ? '      - run: ${pfx}dart run build_runner build --delete-conflicting-outputs\n'
         : '';
-    // --no-fatal-infos: info-level lints (e.g. use_build_context_synchronously)
-    // are advisory — don't fail the whole gate on a style hint (errors and
-    // warnings still fail). The orchestrator's `_ciRedIsInfoOnly` is the belt-
-    // and-suspenders equivalent for projects whose CI YAML predates this.
+    // --no-fatal-warnings --no-fatal-infos: analyzer warnings (mostly
+    // unused_local_variable / unused_element_parameter / unused_import — the
+    // single biggest source of noise in generated code) and info lints are
+    // advisory, so neither fails the gate. Only real ERRORS fail the analyze
+    // step; that also lets a warnings-only run exit 0 so the downstream
+    // `flutter test` step actually RUNS (a failed analyze step would otherwise
+    // skip the whole test step and the app would never be validated). The
+    // orchestrator's `_ciRedIsCosmeticOnly` is the belt-and-suspenders
+    // equivalent for projects whose CI YAML predates this.
     final steps = switch (kind) {
       'flutter' =>
         '      - run: ${pfx}flutter pub get\n'
             '$gen'
-            '      - run: ${pfx}flutter analyze --no-fatal-infos\n'
+            '      - run: ${pfx}flutter analyze --no-fatal-warnings --no-fatal-infos\n'
             '      - run: ${pfx}flutter test',
       'dart' =>
         '      - run: ${pfx}dart pub get\n'
             '$gen'
-            '      - run: ${pfx}dart analyze\n'
+            '      - run: ${pfx}dart analyze --no-fatal-warnings\n'
             '      - run: ${pfx}dart test',
       'dotnet' =>
         '      - run: ${pfx}dotnet restore\n'
@@ -4947,16 +4966,16 @@ commits the scaffold after all required artifacts exist.''';
         return null; // infra down — retry on a later pump/tick
       if (outcome.passed) return true;
 
-      // Info-lint tolerance: `flutter analyze` exits non-zero on ANY issue, so a
-      // single advisory INFO (e.g. use_build_context_synchronously) fails the gate
-      // even though the app compiles and runs — and the fixer often can't clear a
-      // stubborn lint, stalling the whole project. If the red run failed ONLY on
-      // info-level lints (no errors/warnings, no test/build failure), accept it as
-      // green and move on to the feature check.
-      if (outcome.runPk != null && await _ciRedIsInfoOnly(outcome.runPk!)) {
+      // Cosmetic-lint tolerance: `flutter analyze` exits non-zero on ANY issue,
+      // so a single advisory INFO or WARNING (e.g. unused_local_variable) fails
+      // the gate even though the app compiles and runs — and the fixer often
+      // can't clear a stubborn lint, stalling the whole project. If the red run
+      // failed ONLY on non-fatal lints (no errors, no test/build failure),
+      // accept it as green and move on to the feature check.
+      if (outcome.runPk != null && await _ciRedIsCosmeticOnly(outcome.runPk!)) {
         debugPrint(
           '[Orchestrator p$projectId] CI convergence round $round: run '
-          '${outcome.runPk} RED on info-level lints only (no errors/warnings) — '
+          '${outcome.runPk} RED on non-fatal lints only (no errors) — '
           'treating as GREEN.',
         );
         return true;
