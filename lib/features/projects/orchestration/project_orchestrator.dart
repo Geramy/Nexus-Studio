@@ -56,6 +56,7 @@ import 'package:nexus_projects_client/features/projects/orchestration/finalize_p
 import 'package:nexus_projects_client/features/projects/orchestration/scaffold_validation.dart';
 import 'package:nexus_projects_client/features/projects/orchestration/scaffold_compatibility.dart';
 import 'package:nexus_projects_client/features/projects/orchestration/js_syntax_repair.dart';
+import 'package:nexus_projects_client/features/projects/orchestration/flutter_lifecycle_repairs.dart';
 import 'package:nexus_projects_client/features/projects/orchestration/deploy_readiness.dart';
 import 'package:nexus_projects_client/features/projects/project_baseline.dart'
     show buildProjectBaseline;
@@ -4148,6 +4149,181 @@ commits the scaffold after all required artifacts exist.''';
     }
   }
 
+  /// Concatenate every CI step's log for [runPk] — used to detect a failure
+  /// signature (and pull file paths from stack frames) without spending an LLM
+  /// turn on a bug we can fix mechanically.
+  Future<String> _ciRunLogText(int runPk) async {
+    final jobs = await _db.getCiJobsForRun(runPk);
+    final sb = StringBuffer();
+    for (final job in jobs) {
+      final steps = await _db.getCiStepsForJob(job.ci_job_pk);
+      for (final step in steps) {
+        sb.writeln(step.logText);
+      }
+    }
+    return sb.toString();
+  }
+
+  /// DETERMINISTIC repair for the "MediaQuery.of(context) called from
+  /// initState / didChangeMetrics" crash class. The LLM fixer can't resolve it
+  /// (it's a Flutter lifecycle rule it doesn't know — a `maybeOf` swap doesn't
+  /// help either, it's still an inherited lookup). Self-gating: fires only when
+  /// the run's log shows the inherited-lookup-before-mounted assertion, scopes
+  /// to the files named in the failing stack (falling back to lib files that
+  /// read `MediaQuery.of(context).size`), and commits only if a file actually
+  /// changed. Replaces `MediaQuery.of(context).size` with the context-free
+  /// `dart:ui` window size, which is legal in every lifecycle phase.
+  Future<bool> _deterministicMediaQueryRepair(
+    Project project, {
+    required int runPk,
+  }) async {
+    try {
+      final log = await _ciRunLogText(runPk);
+      if (!mediaQueryCrashSignatureIn(log)) return false;
+
+      final handles = await _resolveWorkspaceHandles();
+      final ws = handles.ws;
+      final git = handles.git;
+      if (ws == null || git == null) return false;
+
+      // Candidate files: those named in the failing stack, else lib files that
+      // read MediaQuery.of(context).size (usually from a lifecycle method).
+      final files = <String>[];
+      final seen = <String>{};
+      void addIf(String p) {
+        if (!seen.contains(p)) {
+          seen.add(p);
+          files.add(p);
+        }
+      }
+      for (final p in extractDartPathsFromTrace(log)) {
+        addIf(p);
+      }
+      if (files.isEmpty) {
+        for (final f in await ws.walk()) {
+          if (f.isDirectory) continue;
+          final p = f.path;
+          if (!p.startsWith('lib/') || !p.endsWith('.dart')) continue;
+          try {
+            if ((await ws.readString(p))
+                .contains('MediaQuery.of(context).size')) {
+              addIf(p);
+            }
+          } catch (_) {}
+        }
+      }
+      if (files.isEmpty) return false;
+
+      final fixes = <String, String>{};
+      for (final p in files) {
+        String content;
+        try {
+          content = await ws.readString(p);
+        } catch (_) {
+          continue;
+        }
+        final fixed = repairMediaQuerySizeInFile(content);
+        if (fixed != null) fixes[p] = fixed;
+      }
+      if (fixes.isEmpty) return false;
+
+      final lane = ref.read(gitLaneProvider(projectId));
+      await lane.run(() async {
+        try {
+          await git.checkoutBranch('main');
+        } catch (_) {}
+        for (final e in fixes.entries) {
+          await ws.writeString(e.key, e.value);
+        }
+        await git.commitAll(
+          message:
+              'fix: read view size from dart:ui window (MediaQuery.of in initState/didChangeMetrics)',
+        );
+      }, timeout: _laneOpTimeout);
+      ref.read(workspaceRevisionProvider(projectId).notifier).state++;
+      debugPrint(
+        '[Orchestrator p$projectId] CI: deterministically fixed '
+        'MediaQuery-of-in-lifecycle size read in ${fixes.length} file(s) '
+        '(${fixes.keys.join(', ')}) — re-running CI without the LLM.',
+      );
+      return true;
+    } catch (e, st) {
+      debugPrint(
+        '[Orchestrator p$projectId] deterministic MediaQuery repair failed: $e\n$st',
+      );
+      return false;
+    }
+  }
+
+  /// DETERMINISTIC repair for the "widget test taps a scrollable lobby/list
+  /// item off-screen" failure (the tap misses → "Found 0 widgets with type …").
+  /// Self-gating: fires only when the run's log shows the off-screen-tap
+  /// symptom, and commits only if a test file actually changed. Inserts
+  /// `ensureVisible` + a settle before each `tester.tap` (a no-op when the item
+  /// is already on screen, so always safe).
+  Future<bool> _deterministicTestScrollRepair(
+    Project project, {
+    required int runPk,
+  }) async {
+    try {
+      final log = await _ciRunLogText(runPk);
+      if (!offscreenTapSignatureIn(log)) return false;
+
+      final handles = await _resolveWorkspaceHandles();
+      final ws = handles.ws;
+      final git = handles.git;
+      if (ws == null || git == null) return false;
+
+      final files = <String>[];
+      for (final f in await ws.walk()) {
+        if (f.isDirectory) continue;
+        final p = f.path;
+        if (!p.startsWith('test/') || !p.endsWith('.dart')) continue;
+        files.add(p);
+      }
+      if (files.isEmpty) return false;
+
+      final fixes = <String, String>{};
+      for (final p in files) {
+        String content;
+        try {
+          content = await ws.readString(p);
+        } catch (_) {
+          continue;
+        }
+        final fixed = repairWidgetTestTapScroll(content);
+        if (fixed != null) fixes[p] = fixed;
+      }
+      if (fixes.isEmpty) return false;
+
+      final lane = ref.read(gitLaneProvider(projectId));
+      await lane.run(() async {
+        try {
+          await git.checkoutBranch('main');
+        } catch (_) {}
+        for (final e in fixes.entries) {
+          await ws.writeString(e.key, e.value);
+        }
+        await git.commitAll(
+          message:
+              'fix: scroll tap targets into view before tester.tap (off-screen lobby tiles)',
+        );
+      }, timeout: _laneOpTimeout);
+      ref.read(workspaceRevisionProvider(projectId).notifier).state++;
+      debugPrint(
+        '[Orchestrator p$projectId] CI: deterministically added ensureVisible '
+        'before tester.tap in ${fixes.length} test file(s) '
+        '(${fixes.keys.join(', ')}) — re-running CI without the LLM.',
+      );
+      return true;
+    } catch (e, st) {
+      debugPrint(
+        '[Orchestrator p$projectId] deterministic test-scroll repair failed: $e\n$st',
+      );
+      return false;
+    }
+  }
+
   Future<void> _ensureDefaultCiWorkflow(Project project) async {
     try {
       final handles = await _resolveWorkspaceHandles();
@@ -5012,9 +5188,26 @@ commits the scaffold after all required artifacts exist.''';
       // it commits only when a real unescaped-apostrophe bug is present. If it
       // fired, re-run CI next round WITHOUT the LLM — the fix is mechanical and
       // the model just re-broke it a moment ago.
-      final deterministicRepaired = diag.count > 0
-          ? await _deterministicSyntaxRepair(project)
-          : false;
+      var deterministicRepaired = false;
+      if (diag.count > 0 && outcome.runPk != null) {
+        // Each is signature/content-gated and commits only if a file changed;
+        // the first one that fixes something lets us re-run CI without an LLM
+        // turn. (The LLM cannot fix these two Flutter-lifecycle/test classes —
+        // they keep coming back on 14+ rounds otherwise.)
+        deterministicRepaired = await _deterministicSyntaxRepair(project);
+        if (!deterministicRepaired) {
+          deterministicRepaired = await _deterministicMediaQueryRepair(
+            project,
+            runPk: outcome.runPk!,
+          );
+        }
+        if (!deterministicRepaired) {
+          deterministicRepaired = await _deterministicTestScrollRepair(
+            project,
+            runPk: outcome.runPk!,
+          );
+        }
+      }
 
       // PROGRESS GATE: keep going while the failure count is dropping; only a
       // NON-improving run counts toward the stagnation budget (lets it grind a
