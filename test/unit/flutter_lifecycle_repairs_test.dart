@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nexus_projects_client/features/projects/orchestration/flutter_lifecycle_repairs.dart';
@@ -47,11 +45,35 @@ class _SState extends State<S> {
       expect(repairMediaQuerySizeInFile(once), isNull);
     });
 
-    test('real task_107: every MediaQuery.of(context).size is removed', () {
-      final real = File('/tmp/t107_stable.dart').readAsStringSync();
+    test('task_107-shaped file: every MediaQuery.of(context).size is removed',
+        () {
+      // Self-contained stand-in for Project 15's real task_107 page: a
+      // context-free size read in initState plus a (legit) one in build, a
+      // `context` identifier present, and no dart:ui import yet.
+      const real = '''
+import 'package:flutter/material.dart';
+
+class _S extends State<P> {
+  late final Size _size;
+
+  @override
+  void initState() {
+    super.initState();
+    final size = MediaQuery.of(context).size;
+    _size = size;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = MediaQuery.of(context).size;
+    return Container(width: s.width);
+  }
+}
+''';
       expect(real, contains('MediaQuery.of(context).size'));
       final out = repairMediaQuerySizeInFile(real)!;
       expect(out, isNot(contains('MediaQuery.of(context).size')));
+      expect(out, contains('(ui.window.physicalSize / ui.window.devicePixelRatio)'));
       expect(out, contains("import 'dart:ui' as ui;"));
     });
   });
@@ -90,9 +112,27 @@ class _SState extends State<S> {
       expect(repairWidgetTestTapScroll("final x = 1;\n"), isNull);
     });
 
-    test('real feature_wiring_test: tap is now preceded by ensureVisible', () {
-      final real =
-          File('/tmp/orig_feature_wiring_test.dart').readAsStringSync();
+    test('feature_wiring_test-shaped file: tap is preceded by ensureVisible',
+        () {
+      // Self-contained stand-in for Project 15's real wiring test: a loop that
+      // taps lobby tiles rendered in a scroll view, no ensureVisible yet.
+      const real = '''
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('lobby tiles open pages', (tester) async {
+    const titles = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    for (final title in titles) {
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+  });
+}
+''';
       expect(real, contains('tester.tap('));
       expect(real, isNot(contains('ensureVisible')));
       final out = repairWidgetTestTapScroll(real)!;

@@ -26,6 +26,7 @@ import 'package:nexus_projects_client/infrastructure/nextify/nextify_providers.d
 import 'package:nexus_projects_client/infrastructure/workspace/workspace_provider.dart';
 
 import 'dockerfile_templates.dart';
+import 'flutter_web_host.dart';
 import 'platform_launch.dart';
 
 /// Launch a green project. The target is chosen at the top: a **web** build runs
@@ -879,16 +880,50 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       if (mounted) setState(() => _phase = _Phase.error);
       return null;
     }
-    // Built to completion but produced no web app \u2192 not a deployable
-    // Node/Next.js app (Flutter/desktop).
+    // Built to completion but produced no web app (package.json). Don't
+    // dead-end: if it is a Flutter app, build the Flutter WEB version locally
+    // and wrap it in a static Node server so the Nextify (Node) host can serve
+    // it. Only a genuinely non-Flutter, non-web build falls through to the
+    // Docker/Windows guidance.
     if (state == 'completed') {
+      ref.invalidate(workspaceFsProvider(pk));
+      final ws = await ref.read(workspaceFsProvider(pk).future);
+      final fresh = await WorkspaceMaterializer().materialize(
+          ws,
+          from: _subdir.isEmpty ? '/' : '/$_subdir',
+          tag: 'nextify_flutterweb');
+      final isFlutter = File('${fresh.dir.path}/pubspec.yaml').existsSync();
+      if (!isFlutter) {
+        await fresh.dispose();
+        _append(const DockerBuildEvent(
+            'This project is built but has no web app (package.json), so it '
+            'cannot be hosted on Nextify. Use the Docker or Windows launch '
+            'for non-web apps.',
+            isError: true));
+        if (mounted) setState(() => _phase = _Phase.error);
+        return null;
+      }
       _append(const DockerBuildEvent(
-          'This project is built but has no web app (package.json), so it '
-          'can\u2019t be hosted on Nextify. Use the Docker or Windows launch for '
-          'non-web apps.',
-          isError: true));
-      if (mounted) setState(() => _phase = _Phase.error);
-      return null;
+          'This is a Flutter app. Building the Flutter WEB version so it can '
+          'be hosted (flutter build web; this can take a few minutes)…'));
+      if (mounted) setState(() => _phase = _Phase.building);
+      final ok = await buildAndWrapFlutterWeb(
+          appDir: fresh.dir.path,
+          onLog: (s) {
+            if (mounted) _append(DockerBuildEvent(s));
+          });
+      if (!ok || !File('${fresh.dir.path}/package.json').existsSync()) {
+        await fresh.dispose();
+        _append(const DockerBuildEvent(
+            'The Flutter web build failed, so this project cannot be hosted '
+            'on Nextify right now. See the log above, or use the Docker/'
+            'Windows launch.',
+            isError: true));
+        if (mounted) setState(() => _phase = _Phase.error);
+        return null;
+      }
+      _append(DockerBuildEvent('Flutter web build ready — hosting it…'));
+      return fresh;
     }
 
     if (mounted) setState(() => _phase = _Phase.building);
@@ -965,9 +1000,28 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
       tag: 'nextify_built',
     );
     if (!File('${fresh.dir.path}/package.json').existsSync()) {
+      // A completed Flutter app has no package.json. Don't dead-end — build
+      // the Flutter WEB version + wrap it so the Node host can serve it.
+      final isFlutter = File('${fresh.dir.path}/pubspec.yaml').existsSync();
+      if (isFlutter) {
+        _append(const DockerBuildEvent(
+            'This is a Flutter app. Building the Flutter WEB version so it can '
+            'be hosted (flutter build web; this can take a few minutes)…'));
+        if (mounted) setState(() => _phase = _Phase.building);
+        final ok = await buildAndWrapFlutterWeb(
+            appDir: fresh.dir.path,
+            onLog: (s) {
+              if (mounted) _append(DockerBuildEvent(s));
+            });
+        if (ok && File('${fresh.dir.path}/package.json').existsSync()) {
+          _append(DockerBuildEvent('Flutter web build ready — hosting it…'));
+          return fresh;
+        }
+      }
       _append(const DockerBuildEvent(
-          'The build finished but produced no web app (package.json) \u2014 '
-          'nothing deployable to Nextify.',
+          'The build finished but produced no deployable web app '
+          '(package.json). See the log above, or use the Docker/Windows '
+          'launch.',
           isError: true));
       await fresh.dispose();
       if (mounted) setState(() => _phase = _Phase.error);
@@ -975,7 +1029,7 @@ class _LaunchProjectDialogState extends ConsumerState<LaunchProjectDialog> {
     }
     _append(DockerBuildEvent(
         'Built app ready (${fresh.fileCount} file(s)). Continuing with the '
-        'Nextify launch\u2026'));
+        'Nextify launch…'));
     return fresh;
   }
 
