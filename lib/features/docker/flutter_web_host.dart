@@ -179,7 +179,9 @@ Future<bool> buildAndWrapFlutterWeb({
       workingDirectory: appDir, timeout: const Duration(minutes: 25));
   if (build.exitCode != 0 ||
       !await File('$appDir${sep}build${sep}web${sep}index.html').exists()) {
-    onLog('The Flutter web build failed:\n${build.output}');
+    onLog(describeWebBuildFailure(build.output));
+    onLog('--- raw build output (last 25 lines) ---\n'
+        '${_tailLines(build.output, 25)}');
     return false;
   }
 
@@ -189,4 +191,53 @@ Future<bool> buildAndWrapFlutterWeb({
   await File('$appDir${sep}server.js').writeAsString(kFlutterWebServerJs);
   onLog('Wrapped build/web in a static Node server (port 3000) for hosting.');
   return true;
+}
+
+/// Turns a raw `flutter build web` failure into a short, actionable, human
+/// explanation. The web build only fails for code that the *other* platforms
+/// accept — most often generated 64-bit integer arithmetic (a hash or bitmask)
+/// or `dart:io`. We name the first offending location and say what to do, so
+/// the user sees a clear reason instead of a wall of dart2js output.
+String describeWebBuildFailure(String output) {
+  if (output.contains("can't be represented exactly in JavaScript")) {
+    return "The Flutter web build failed: this app uses 64-bit integer literals "
+        "that a web browser (JavaScript) can't represent exactly "
+        "${_firstErrorLoc(output)}. That's a generated-code issue (usually a "
+        "64-bit hash or bitmask), not a hosting problem — the app can't run as a "
+        "web site as written. Ask the agent to make that code web-safe (keep "
+        "integers below 2^53, or use BigInt), or host this project with Docker "
+        "or Windows instead.";
+  }
+  if (output.contains('dart:io')) {
+    return "The Flutter web build failed: this app imports dart:io (file/network "
+        "access), which isn't available in a web browser ${_firstErrorLoc(output)}. "
+        "It can't run as a web site as written. Ask the agent to make it web-safe, "
+        "or host it with Docker or Windows instead.";
+  }
+  return "The Flutter web build failed — the app's code isn't compatible with the "
+      "web (details below). Ask the agent to fix the errors, or host this project "
+      "with Docker or Windows.";
+}
+
+/// `"(path/file.dart:LINE)"` of the first compile `Error:` in [output]. dart2js
+/// prints the source location on the line immediately above the `Error:` line.
+/// Returns the empty string when no location can be found.
+String _firstErrorLoc(String output) {
+  final lines = output.split('\n');
+  for (var i = 0; i + 1 < lines.length; i++) {
+    final m =
+        RegExp(r'^(\S+\.dart):(\d+):(\d+)').firstMatch(lines[i].trim());
+    if (m != null && lines[i + 1].trimLeft().startsWith('Error')) {
+      return '(${m.group(1)}:${m.group(2)})';
+    }
+  }
+  return '';
+}
+
+/// The last [n] non-empty-ish lines of [s], prefixed with an ellipsis when
+/// truncated — for compact log tails.
+String _tailLines(String s, int n) {
+  final lines = s.split('\n');
+  if (lines.length <= n) return s.trimRight();
+  return '…\n${lines.sublist(lines.length - n).join('\n')}';
 }

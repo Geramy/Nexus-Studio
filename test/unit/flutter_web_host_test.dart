@@ -133,4 +133,35 @@ void main() {
       }
     });
   });
+
+  group('describeWebBuildFailure', () {
+    test('recognises 64-bit integer literals and names the location', () {
+      const out = '''
+Compiling lib/main.dart for the Web...                             43.6s
+lib/features/task_116_account_sign_up/account_sign_up_page.dart:126:14:
+Error: The integer literal 0xcbf29ce484222325 can't be represented exactly in JavaScript.
+    var h1 = 0xcbf29ce484222325;
+Error: Compilation failed.
+''';
+      final msg = describeWebBuildFailure(out);
+      expect(msg, contains('64-bit integer'));
+      expect(msg, contains('account_sign_up_page.dart:126'));
+      expect(msg, contains('Docker or Windows'));
+    });
+
+    test('recognises dart:io', () {
+      const out = '''
+lib/foo.dart:10:1:
+Error: Target of URI doesn't exist: "dart:io".
+''';
+      expect(describeWebBuildFailure(out), contains('dart:io'));
+    });
+
+    test('falls back to a generic message', () {
+      expect(
+        describeWebBuildFailure('some other compile error'),
+        contains("isn't compatible with the web"),
+      );
+    });
+  });
 }
