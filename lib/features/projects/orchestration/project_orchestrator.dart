@@ -4202,7 +4202,7 @@ commits the scaffold after all required artifacts exist.''';
       if (files.isEmpty) {
         for (final f in await ws.walk()) {
           if (f.isDirectory) continue;
-          final p = f.path;
+          final p = f.path.startsWith('/') ? f.path.substring(1) : f.path;
           if (!p.startsWith('lib/') || !p.endsWith('.dart')) continue;
           try {
             if ((await ws.readString(p))
@@ -4277,7 +4277,7 @@ commits the scaffold after all required artifacts exist.''';
       final files = <String>[];
       for (final f in await ws.walk()) {
         if (f.isDirectory) continue;
-        final p = f.path;
+        final p = f.path.startsWith('/') ? f.path.substring(1) : f.path;
         if (!p.startsWith('test/') || !p.endsWith('.dart')) continue;
         files.add(p);
       }
